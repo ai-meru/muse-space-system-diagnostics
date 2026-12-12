@@ -1,0 +1,8 @@
+{
+  "description": "Muse の常駐ファイルやメモリファイルの状態を計測・診断し、結果を表示するダッシュボード。復旧のため、削除された既存スペースのソースをそのまま取り込んで再作成する。",
+  "entry": "client/dist/index.html",
+  "name": "システム診断",
+  "platformVersion": 33,
+  "runtime": "typescript",
+  "slug": "sisutemuzhen-duan"
+}

@@ -1,0 +1,42 @@
+{
+  "package_format": 1,
+  "package_name": "system-diagnostics",
+  "package_version": "0.1.0",
+  "created": "2026-12-12",
+  "space": {
+    "default_name": "システム診断",
+    "default_slug": "sisutemuzhen-duan",
+    "description": "システム診断スペース: Muse の常駐ファイルやメモリファイルの状態を計測・診断し、結果を表示するダッシュボード。",
+    "kind": "web_fullstack",
+    "platformVersion": 33,
+    "runtime": "typescript"
+  },
+  "environment": {
+    "dependencies_file": "app/package.json",
+    "lock_file": "app/bun.lock",
+    "packageManager": "bun@1.3.10",
+    "notes": "@hatch/space-sdk is referenced as file:/opt/hatch/skills/spaces/ts-runtime/dist/space-sdk.tgz inside the Muse environment. lucide-react is referenced from an environment-local space-deps path in package.json / bun.lock."
+  },
+  "hashes": "SHA256SUMS.txt",
+  "install": {
+    "instructions": "INSTALL.md",
+    "method": "builder-import (Method A)",
+    "parameters": [
+      "name",
+      "slug"
+    ],
+    "scripts_included": false,
+    "notes": [
+      "Initial data state is empty: no measurement or diagnosis history is included.",
+      "The source space declares no managed cron jobs.",
+      "The diagnosis tasks measure the hosting Muse environment's own files (resident files and memory files). Behaviour may vary with the recipient environment."
+    ]
+  },
+  "excluded_from_package": [
+    "app.db and its -shm/-wal files (user data: measurement snapshots, diagnosis history, settings)",
+    "diagnosis-history-notes.md (the author's operational notes for this space)",
+    "node_modules and build outputs",
+    ".harness and audits (builder internal state)",
+    "all shell scripts (this package intentionally contains no .sh files)"
+  ]
+}
