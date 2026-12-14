@@ -1,6 +1,6 @@
 # muse-space-system-diagnostics
 
-[English](README.md) | **日本語**
+**日本語** | [英語](README.md)
 
 Muse スペース「システム診断」の配布用リポジトリ。
 

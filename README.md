@@ -1,6 +1,6 @@
 # muse-space-system-diagnostics
 
-**English** | [日本語](README.ja.md)
+[Japanese](README.ja.md) | **English**
 
 A Muse Space for health-checking AI agent resident files (AGENTS.md, SOUL.md, MEMORY.md, and similar files). Distribution, documentation, and releases.
 
