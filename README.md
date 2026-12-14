@@ -21,6 +21,11 @@ you decide to leave as-is are recorded so they stop resurfacing.
 | `INSTALL.md` | The installation procedure |
 | `SHA256SUMS.txt` | SHA-256 of every file under `app/` |
 
+## Requirements
+
+- A Muse environment (platformVersion 33; see Status and known limitations below)
+- bun 1.3.10
+
 ## Install
 
 Give this repository's URL to your Muse and ask it to install the space.
@@ -31,6 +36,14 @@ details are in [manifest.json](manifest.json).
   through Muse's space builder)
 - No user data is included (the installed space starts empty)
 - No managed cron jobs are declared by this space
+
+## Usage
+
+After installing, open the space using the link (`hatch://s/<slug>`) presented by Muse (the installed space starts empty):
+
+- Have the hosting Muse environment's agent measure the resident and memory files (`AGENTS.md`, `SOUL.md`, `MEMORY.md`, and similar files), run a diagnosis against the measurements, and view the results on the dashboard.
+- Review the items presented for a decision: agreed fixes are applied by agent tasks with a backup and a hash re-check, and items you choose to leave as-is are recorded so they stop resurfacing.
+- Display times follow the user's timezone held by Muse (`Timezone` in `USER.md`, or `home_tz` in `timezones.yaml`) once a task retrieves and saves it to the space; until saved, times fall back to the device's local timezone.
 
 ## What is NOT in this repository
 
@@ -50,11 +63,6 @@ and similar — are deliberately not included, and will not be added.
   measured and flagged varies with the recipient environment.
 - Display times follow the timezone your Muse holds for you (the Timezone
   in USER.md, or `home_tz` in timezones.yaml), once a task has recorded it.
-
-## Requirements
-
-- A Muse environment (see the platformVersion note above)
-- bun 1.3.10
 
 ## License
 
