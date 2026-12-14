@@ -1,7 +1,7 @@
 import { defineAction, z, type ActionsModule, type Ctx } from "@hatch/space-sdk";
 import { asc, desc, eq } from "drizzle-orm";
 import * as schema from "./schema";
-import { selectGraphPoints, tokyoDayKey, type GraphCandidate } from "./graphSelection";
+import { selectGraphPoints, dayKeyInTimeZone, type GraphCandidate } from "./graphSelection";
 
 const fileStat = z.object({
   name: z.string(),
@@ -349,7 +349,8 @@ const historyPoint = z.object({
 });
 
 // One plotted point of the ファイルサイズの推移 graph: EVERY stored
-// measurement inside the last 30 Asia/Tokyo days (selected by
+// measurement inside the last 30 calendar days in the user's kept
+// timezone (selected by
 // selectGraphPoints — no per-day collapsing), plus the latest
 // measurement overall. fixedCount is the number of items the repair
 // embedded in that run fixed (0 for plain measurement runs), shown in
@@ -559,8 +560,9 @@ const injectDummyResponse = z.object({
 const BUSY_TTL_MS = 20 * 60 * 1000;
 
 // Snapshot retention: date-based, using the same window definition as
-// the 推移 graph (selectGraphPoints) — the most recent 30 Asia/Tokyo
-// calendar days including today. Snapshots whose Tokyo calendar date is
+// the 推移 graph (selectGraphPoints) — the most recent 30 calendar days
+// in the user's kept timezone (see readKeptTimezone), including today.
+// Snapshots whose calendar date in that timezone is
 // older than the window start (today − 29 days) are deleted. The total
 // count is therefore the number of runs inside the window (a day with
 // several runs contributes several records), not a fixed count.
@@ -574,8 +576,11 @@ const BUSY_TTL_MS = 20 * 60 * 1000;
 const SNAPSHOT_WINDOW_DAYS = 30;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-function snapshotWindowStartDayKey(now: Date = new Date()): string {
-  const todayKey = tokyoDayKey(now.toISOString());
+function snapshotWindowStartDayKey(
+  timeZone: string | null,
+  now: Date = new Date(),
+): string {
+  const todayKey = dayKeyInTimeZone(now.toISOString(), timeZone);
   const startMs = Date.parse(`${todayKey}T00:00:00.000Z`) - (SNAPSHOT_WINDOW_DAYS - 1) * DAY_MS;
   return new Date(startMs).toISOString().slice(0, 10);
 }
@@ -598,10 +603,11 @@ async function pruneSnapshots(ctx: Ctx): Promise<void> {
       latest = row;
     }
   }
-  const windowStartKey = snapshotWindowStartDayKey();
+  const keptTimezone = await readKeptTimezone(ctx);
+  const windowStartKey = snapshotWindowStartDayKey(keptTimezone);
   for (const row of all) {
     if (row.id === latest.id) continue;
-    const dayKey = tokyoDayKey(row.measuredAt.toISOString());
+    const dayKey = dayKeyInTimeZone(row.measuredAt.toISOString(), keptTimezone);
     if (!dayKey) continue;
     // Day keys are YYYY-MM-DD, so lexicographic order is date order.
     if (dayKey < windowStartKey) {
@@ -3189,7 +3195,7 @@ export const Actions = {
 
   getDashboard: defineAction({
     description:
-      "Returns the latest measured dashboard snapshot, refresh state, the user's kept timezone (timezone: the IANA name the latest measurement recorded — from the Timezone field in ~/USER.md or home_tz in ~/workspace/user/timezones.yaml — or null until one is recorded; the client renders every displayed datetime in this zone and falls back to device-local rendering while it is null), the current diagnosis (with repair eligibility), the last repair result, MEMORY.md history points (history: ALL stored snapshots, newest data for the measurement list), the ファイルサイズの推移 graph points (graphPoints: EVERY stored measurement inside the last 30 Asia/Tokyo days — no per-day collapsing — plus the latest measurement overall, each with its embedded repair's fixed count), the instant the currently running process started (busyStartedAt, null when idle), and any detected silent task loss (taskFailure). The diagnosis view filters out out-of-scope items the user has already acknowledged as 対処不要 events: acknowledgement is recorded as {files, matter, note} events (meta acknowledged_no_action_items: target files, the problem itself, and the settlement history as a note) and an item is hidden only when its target files overlap a record's files AND its matter matches after whitespace normalization — the same file with a different matter stays visible as a new problem; older records, when present, are also honored as a migration measure (legacy {title, reason} pairs in the same key with title + normalized-reason matching, and the legacy title-only record meta acknowledged_no_action_titles with title-only matching). This is a read-time safety-net filter (the primary mechanism is the acknowledged-events prior information passed to the diagnosis task); the stored diagnosis is unchanged, and 個別相談 / 要確認 items are always shown. The same view also enforces do-not-fix agreements on fixable items: a fixable item matching a confirmed record (files overlap + same matter) is converted into an out-of-scope 対処不要 entry carrying the agreement history, the impact summary is recomputed from the remaining fixable items only, and repair eligibility follows the remaining count — so an agreed item never displays as fixable even when a later diagnosis still lists it as one; out-of-scope items matching an agreement record stay visible (the agreement moved them there), unlike ordinary acknowledged items which are hidden. The view also annotates one-time promotions: an out-of-scope item that carries a fix plan (fixPlan: 対象ファイル / 変更内容 / 大きさの変化の見込み / 影響 / 戻し方， attached by the diagnosis when only the user's premise judgment was missing) and whose event key is in meta promoted_items for THIS diagnosis's timestamp is returned with promoted=true — it stays in the out-of-scope list with its outlook unchanged, but counts toward repair eligibility together with the fixable items; promotions recorded for any other diagnosis timestamp are ignored, so a new measurement's diagnosis starts with no promotions. Before reading, it watches the last spawned task: if that task already ended without saving its expected result, the stuck busy/pending_repair state is cleared at once and the loss is recorded as taskFailure (a lost repair task also triggers one automatic re-measurement so the displayed state is re-taken).",
+      "Returns the latest measured dashboard snapshot, refresh state, the user's kept timezone (timezone: the IANA name the latest measurement recorded — from the Timezone field in ~/USER.md or home_tz in ~/workspace/user/timezones.yaml — or null until one is recorded; the client renders every displayed datetime in this zone and falls back to device-local rendering while it is null), the current diagnosis (with repair eligibility), the last repair result, MEMORY.md history points (history: ALL stored snapshots, newest data for the measurement list), the ファイルサイズの推移 graph points (graphPoints: EVERY stored measurement inside the last 30 calendar days in the user's kept timezone — no per-day collapsing — plus the latest measurement overall, each with its embedded repair's fixed count), the instant the currently running process started (busyStartedAt, null when idle), and any detected silent task loss (taskFailure). The diagnosis view filters out out-of-scope items the user has already acknowledged as 対処不要 events: acknowledgement is recorded as {files, matter, note} events (meta acknowledged_no_action_items: target files, the problem itself, and the settlement history as a note) and an item is hidden only when its target files overlap a record's files AND its matter matches after whitespace normalization — the same file with a different matter stays visible as a new problem; older records, when present, are also honored as a migration measure (legacy {title, reason} pairs in the same key with title + normalized-reason matching, and the legacy title-only record meta acknowledged_no_action_titles with title-only matching). This is a read-time safety-net filter (the primary mechanism is the acknowledged-events prior information passed to the diagnosis task); the stored diagnosis is unchanged, and 個別相談 / 要確認 items are always shown. The same view also enforces do-not-fix agreements on fixable items: a fixable item matching a confirmed record (files overlap + same matter) is converted into an out-of-scope 対処不要 entry carrying the agreement history, the impact summary is recomputed from the remaining fixable items only, and repair eligibility follows the remaining count — so an agreed item never displays as fixable even when a later diagnosis still lists it as one; out-of-scope items matching an agreement record stay visible (the agreement moved them there), unlike ordinary acknowledged items which are hidden. The view also annotates one-time promotions: an out-of-scope item that carries a fix plan (fixPlan: 対象ファイル / 変更内容 / 大きさの変化の見込み / 影響 / 戻し方， attached by the diagnosis when only the user's premise judgment was missing) and whose event key is in meta promoted_items for THIS diagnosis's timestamp is returned with promoted=true — it stays in the out-of-scope list with its outlook unchanged, but counts toward repair eligibility together with the fixable items; promotions recorded for any other diagnosis timestamp are ignored, so a new measurement's diagnosis starts with no promotions. Before reading, it watches the last spawned task: if that task already ended without saving its expected result, the stuck busy/pending_repair state is cleared at once and the loss is recorded as taskFailure (a lost repair task also triggers one automatic re-measurement so the displayed state is re-taken).",
     request: z.object({}),
     response: dashboardResponse,
     async handler(ctx): Promise<z.infer<typeof dashboardResponse>> {
@@ -3203,7 +3209,8 @@ export const Actions = {
       const db = ctx.db<typeof schema>();
       // The measurement list shows ALL stored snapshots. Stored
       // snapshots are pruned at save time to the most recent 30
-      // Asia/Tokyo calendar days (plus the latest measurement, which
+      // calendar days in the user's kept timezone (plus the latest
+      // measurement, which
       // is always kept) — see pruneSnapshots. The graph's points are
       // selected from these same rows by selectGraphPoints, which
       // applies the same 30-day window for its per-day point picks.
@@ -3281,7 +3288,7 @@ export const Actions = {
           return [];
         }
       });
-      const graphPoints = selectGraphPoints(graphCandidates);
+      const graphPoints = selectGraphPoints(graphCandidates, timezone);
       // Current diagnosis: from the meta store; fall back to a diagnosis
       // embedded in the latest snapshot (snapshots saved before diagnosis
       // was stored separately). A fallback diagnosis counts as a normal

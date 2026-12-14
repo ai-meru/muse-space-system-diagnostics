@@ -1245,7 +1245,7 @@ function outlookChipStyle(outlook: OutlookLabel): { color: string; border: strin
   return { color: "var(--dim)", border: "var(--border)" };
 }
 
-const fmt = (n: number) => n.toLocaleString("ja-JP");
+const fmt = (n: number, lang: Lang) => n.toLocaleString(localeOf(lang));
 
 function fmtBytes(b: number): string {
   if (b >= 1024 * 1024 * 1024) return `${(b / (1024 * 1024 * 1024)).toFixed(2)} GiB`;
@@ -1318,8 +1318,8 @@ function fmtDay(iso: string, lang: Lang, tz?: string | null): string {
 
 function fmtDelta(n: number, lang: Lang): string {
   const unit = STR[lang].unitBytes;
-  if (n < 0) return `−${fmt(-n)} ${unit}`;
-  if (n > 0) return `+${fmt(n)} ${unit}`;
+  if (n < 0) return `−${fmt(-n, lang)} ${unit}`;
+  if (n > 0) return `+${fmt(n, lang)} ${unit}`;
   return `±0 ${unit}`;
 }
 
@@ -1344,9 +1344,9 @@ function ChartPointTooltip({ active, payload, lang = "jp", tz = null }: { active
   return (
     <div className="rounded-lg px-3 py-2 text-xs leading-5" style={{ background: "#131a22", border: "1px solid #243040", color: "#e8eef4" }}>
       <p className="num font-bold">{fmtDateTime(point.at, lang, tz)}</p>
-      <p className="num">MEMORY.md{sep}{point.memoryKiB.toFixed(2)} KiB{lang === "en" ? ` (${fmt(point.memoryBytes)} B)` : `（${fmt(point.memoryBytes)} B）`}</p>
-      <p className="num">{t.chartResidentLabel}{sep}{point.residentKiB.toFixed(2)} KiB{lang === "en" ? ` (${fmt(point.residentBytes)} B)` : `（${fmt(point.residentBytes)} B）`}</p>
-      <p className="num">{t.chartFixedCount(fmt(point.fixedCount))}</p>
+      <p className="num">MEMORY.md{sep}{point.memoryKiB.toFixed(2)} KiB{lang === "en" ? ` (${fmt(point.memoryBytes, lang)} B)` : `（${fmt(point.memoryBytes, lang)} B）`}</p>
+      <p className="num">{t.chartResidentLabel}{sep}{point.residentKiB.toFixed(2)} KiB{lang === "en" ? ` (${fmt(point.residentBytes, lang)} B)` : `（${fmt(point.residentBytes, lang)} B）`}</p>
+      <p className="num">{t.chartFixedCount(fmt(point.fixedCount, lang))}</p>
     </div>
   );
 }
@@ -1431,7 +1431,7 @@ function buildSignals(p: Payload, lang: Lang): { signals: Signal[] } {
     status: t.signalMemoryStatus(fmtBytes(memBytes), memPct.toFixed(0)),
     tripped: false,
     noStatusChip: true,
-    detail: t.signalMemoryDetail(fmt(memBytes), fmt(mem?.lines ?? 0), fmt(mem?.chars ?? 0)),
+    detail: t.signalMemoryDetail(fmt(memBytes, lang), fmt(mem?.lines ?? 0, lang), fmt(mem?.chars ?? 0, lang)),
   });
   signals.push({
     key: "core",
@@ -1454,7 +1454,7 @@ function buildSignals(p: Payload, lang: Lang): { signals: Signal[] } {
   signals.push({
     key: "skills",
     label: t.signalSkillsLabel,
-    status: `${fmt(skillCount)} ${t.unitItems}`,
+    status: `${fmt(skillCount, lang)} ${t.unitItems}`,
     tripped: false,
     // 自作スキルの有無や件数は良し悪しを評価できないため、判定チップは付けない。
     noStatusChip: true,
@@ -1545,10 +1545,10 @@ function buildAlerts(p: Payload, lang: Lang): AlertItem[] {
     const scFacts = sideChatMemoryFacts(checklist);
     const scParts: string[] = [];
     if (scFacts.disabledCount != null && scFacts.disabledCount > 0) {
-      scParts.push(t.alertSideChatDisabled(fmt(scFacts.disabledCount)));
+      scParts.push(t.alertSideChatDisabled(fmt(scFacts.disabledCount, lang)));
     }
     if (scFacts.orphanCount != null && scFacts.orphanCount > 0) {
-      scParts.push(t.alertSideChatOrphans(fmt(scFacts.orphanCount)));
+      scParts.push(t.alertSideChatOrphans(fmt(scFacts.orphanCount, lang)));
     }
     if (scParts.length > 0) {
       alerts.push({ level: "warn", title: t.alertSideChatTitle, detail: t.alertJoin(scParts) });
@@ -1568,11 +1568,11 @@ function buildReferenceInfo(p: Payload, lang: Lang, tz?: string | null): AlertIt
     if (checklist.alignmentSynthesisUpdatedAt) {
       const d = new Date(checklist.alignmentSynthesisUpdatedAt);
       const ageDays = Number.isNaN(d.getTime()) ? null : Math.floor((Date.now() - d.getTime()) / (24 * 60 * 60 * 1000));
-      const age = ageDays != null ? (ageDays === 0 ? t.refAgeToday : t.refAgeDays(fmt(ageDays))) : "";
+      const age = ageDays != null ? (ageDays === 0 ? t.refAgeToday : t.refAgeDays(fmt(ageDays, lang))) : "";
       items.push({
         level: "info",
         title: t.refAlignmentTitle,
-        detail: `${t.refAlignmentDetail(fmtDateTime(checklist.alignmentSynthesisUpdatedAt, lang, tz), fmt(checklist.alignmentSynthesisBytes), age)}${lang === "en" ? "." : "。"}`,
+        detail: `${t.refAlignmentDetail(fmtDateTime(checklist.alignmentSynthesisUpdatedAt, lang, tz), fmt(checklist.alignmentSynthesisBytes, lang), age)}${lang === "en" ? "." : "。"}`,
       });
     } else {
       items.push({ level: "info", title: t.refAlignmentMissingTitle, detail: t.refAlignmentMissingDetail });
@@ -1689,16 +1689,16 @@ function FileTable({ files, lang, tz }: { files: FileStat[]; lang: Lang; tz?: st
       {files.map((f) => (
         <div key={f.name} className="grid grid-cols-[1fr_auto_auto] items-baseline gap-x-3 border-b border-[var(--border)] px-4 py-2.5 sm:grid-cols-[1fr_auto_auto_auto_auto]">
           <span className={`num text-sm break-all ${f.name === "MEMORY.md" ? "font-bold text-[var(--accent)]" : "text-[var(--text)]"}`}>{f.name}</span>
-          <span className="num text-right text-sm text-[var(--text)]">{fmt(f.bytes)}</span>
-          <span className="num text-right text-sm text-[var(--dim)]">{fmt(f.chars)}</span>
-          <span className="num hidden text-right text-sm text-[var(--dim)] sm:block">{fmt(f.lines)}</span>
+          <span className="num text-right text-sm text-[var(--text)]">{fmt(f.bytes, lang)}</span>
+          <span className="num text-right text-sm text-[var(--dim)]">{fmt(f.chars, lang)}</span>
+          <span className="num hidden text-right text-sm text-[var(--dim)] sm:block">{fmt(f.lines, lang)}</span>
           <span className="num hidden text-right text-xs text-[var(--dim)] sm:block">{f.updatedAt ? fmtDateTime(f.updatedAt, lang, tz) : "—"}</span>
         </div>
       ))}
       <div className="grid grid-cols-[1fr_auto_auto] items-baseline gap-x-3 bg-[var(--surface2)] px-4 py-2.5 sm:grid-cols-[1fr_auto_auto_auto_auto]">
         <span className="text-sm font-bold text-[var(--text)]">{t.totalLabel}</span>
-        <span className="num text-right text-sm font-bold text-[var(--text)]">{fmt(totalBytes)}</span>
-        <span className="num text-right text-sm font-bold text-[var(--text)]">{fmt(totalChars)}</span>
+        <span className="num text-right text-sm font-bold text-[var(--text)]">{fmt(totalBytes, lang)}</span>
+        <span className="num text-right text-sm font-bold text-[var(--text)]">{fmt(totalChars, lang)}</span>
         <span className="hidden sm:block" />
         <span className="hidden sm:block" />
       </div>
@@ -1716,11 +1716,11 @@ function formatSchedule(raw: string, lang: Lang): string {
   if (interval) {
     const value = Number(interval[1]);
     const unit = interval[2];
-    if (unit === "m") return t.everyMinutes(fmt(value));
-    if (unit === "s") return t.everySeconds(fmt(value));
+    if (unit === "m") return t.everyMinutes(fmt(value, lang));
+    if (unit === "s") return t.everySeconds(fmt(value, lang));
     if (unit === "h") {
-      if (value >= 24 && value % 24 === 0) return t.everyDays(fmt(value / 24));
-      return t.everyHours(fmt(value));
+      if (value >= 24 && value % 24 === 0) return t.everyDays(fmt(value / 24, lang));
+      return t.everyHours(fmt(value, lang));
     }
   }
   const daily = s.match(/^daily@(\d{2}):(\d{2})(?::\d{2})?$/);
@@ -1913,7 +1913,7 @@ function DiffView({ diff, lang }: { diff: DiffLine[]; lang: Lang }) {
     }
     if (hidden > 0) {
       rows.push(
-        <p key={`fold-${idx}`} className="px-3 py-1 text-[11px] text-[var(--dim)]">{t.diffFolded(fmt(hidden))}</p>,
+        <p key={`fold-${idx}`} className="px-3 py-1 text-[11px] text-[var(--dim)]">{t.diffFolded(fmt(hidden, lang))}</p>,
       );
       hidden = 0;
     }
@@ -1935,7 +1935,7 @@ function DiffView({ diff, lang }: { diff: DiffLine[]; lang: Lang }) {
   });
   if (hidden > 0) {
     rows.push(
-      <p key="fold-end" className="px-3 py-1 text-[11px] text-[var(--dim)]">{t.diffFolded(fmt(hidden))}</p>,
+      <p key="fold-end" className="px-3 py-1 text-[11px] text-[var(--dim)]">{t.diffFolded(fmt(hidden, lang))}</p>,
     );
   }
   return (
@@ -3334,7 +3334,7 @@ export function App() {
   const repairRow = (
     <div>
       <button type="button" aria-label={t.repairRun} disabled={!repairEnabled} onClick={() => repair.mutate()} className="rounded-lg bg-[var(--accent)] px-4 py-2 text-sm font-bold text-[#06251f] disabled:opacity-40">
-        {busyType === "repair" ? t.repairRunning : repairHasTarget ? t.repairRunCount(fmt(repairTargetCount)) : t.repairRun}
+        {busyType === "repair" ? t.repairRunning : repairHasTarget ? t.repairRunCount(fmt(repairTargetCount, lang)) : t.repairRun}
       </button>
       <p className="mt-2 text-xs leading-5 text-[var(--dim)]">
         {repairHasTarget ? t.repairNoteHas : t.repairNoteNone}
@@ -3519,7 +3519,7 @@ export function App() {
       <div className="mt-2">
         <Bar pct={max > 0 ? (c.itemCount / max) * 100 : 0} minPct={0} />
       </div>
-      <p className="num mt-2 text-xs leading-5 text-[var(--dim)]">{t.chatLogCounts(fmt(c.messageCount), fmt(c.itemCount), fmt(c.compactionCount))}</p>
+      <p className="num mt-2 text-xs leading-5 text-[var(--dim)]">{t.chatLogCounts(fmt(c.messageCount, lang), fmt(c.itemCount, lang), fmt(c.compactionCount, lang))}</p>
       {c.isMain && (
         <p className="mt-1.5 text-xs leading-5 text-[var(--dim)]">{t.chatLogMainNote}</p>
       )}
@@ -3634,7 +3634,7 @@ export function App() {
                         {group.files.map((f) => (
                           <button key={f.fileId} type="button" aria-label={t.mfOpenFileAria(f.path)} aria-current={f.fileId === selectedFileId ? "true" : undefined} disabled={controlsDisabled} onClick={() => openMemoryFile(f)} className={`block w-full rounded-[var(--radius)] border bg-[var(--surface)] px-4 py-3 text-left disabled:cursor-not-allowed disabled:opacity-40 ${f.fileId === selectedFileId ? "border-[var(--accent)]" : "border-[var(--border)]"}`}>
                             <span className="num block break-all text-sm font-bold text-[var(--text)]">{f.path}</span>
-                            <span className="num mt-1 block text-xs text-[var(--dim)]">{t.mfFileMeta(fmt(f.bytes), fmt(f.chars), f.updatedAt ? t.mfFileUpdatedSuffix(fmtDateTime(f.updatedAt, lang, tz)) : "")}</span>
+                            <span className="num mt-1 block text-xs text-[var(--dim)]">{t.mfFileMeta(fmt(f.bytes, lang), fmt(f.chars, lang), f.updatedAt ? t.mfFileUpdatedSuffix(fmtDateTime(f.updatedAt, lang, tz)) : "")}</span>
                           </button>
                         ))}
                       </div>
@@ -3676,7 +3676,7 @@ export function App() {
               ) : contentState === "ready" && contentRecord ? (
                 <div className="mt-3">
                   <div className="num space-y-0.5 text-xs leading-5 text-[var(--dim)]">
-                    <p>{t.mfSizeLine(contentRecord.fullBytes != null ? t.mfBytesValue(fmt(contentRecord.fullBytes)) : t.mfSizeAtMeasure(fmt(selectedFile.bytes)))}</p>
+                    <p>{t.mfSizeLine(contentRecord.fullBytes != null ? t.mfBytesValue(fmt(contentRecord.fullBytes, lang)) : t.mfSizeAtMeasure(fmt(selectedFile.bytes, lang)))}</p>
                     <p>{t.mfUpdatedLine(contentRecord.updatedAt ? fmtDateTime(contentRecord.updatedAt, lang, tz) : t.mfUnknown)}</p>
                     <p className="break-all">{t.mfShaLine(contentRecord.sha256 ?? t.mfShaFailed)}</p>
                     <p>{t.mfFetchedLine(fmtDateTime(contentRecord.fetchedAt, lang, tz))}</p>
@@ -3690,7 +3690,7 @@ export function App() {
                       <pre className="num mt-3 max-h-[60vh] overflow-auto whitespace-pre-wrap break-all rounded-lg border border-[var(--border)] bg-[var(--surface2)] px-3 py-2.5 text-xs leading-5 text-[var(--text)]">{shownBody}</pre>
                       {bodyHiddenChars > 0 && (
                         <div className="mt-2">
-                          <p className="text-xs leading-5 text-[var(--dim)]">{t.mfBodyTruncatedNote(fmt(bodyHiddenChars))}</p>
+                          <p className="text-xs leading-5 text-[var(--dim)]">{t.mfBodyTruncatedNote(fmt(bodyHiddenChars, lang))}</p>
                           <button type="button" aria-label={t.mfShowMoreAria} onClick={() => setContentVisibleChars((v) => v + CONTENT_CHUNK_CHARS)} className="mt-1.5 rounded-md border border-[var(--accent)] px-3 py-1.5 text-xs font-bold text-[var(--accent)]">{t.mfShowMore}</button>
                         </div>
                       )}
@@ -3745,12 +3745,12 @@ export function App() {
                   {editPhase === "confirm" && editBase && (
                     <div className="mt-3">
                       <p className="text-sm font-bold text-[var(--text)]">{t.mfDiffTitle}</p>
-                      <p className="num mt-1 text-xs text-[var(--dim)]">{t.mfDiffCounts(fmt(confirmAdded), fmt(confirmDeleted))}</p>
+                      <p className="num mt-1 text-xs text-[var(--dim)]">{t.mfDiffCounts(fmt(confirmAdded, lang), fmt(confirmDeleted, lang))}</p>
                       <div className="mt-2">
                         {confirmDiff ? (
                           <DiffView diff={confirmDiff} lang={lang} />
                         ) : (
-                          <p className="text-xs leading-5 text-[var(--dim)]">{t.mfDiffTooBig(fmt(editBase.content.split("\n").length), fmt(draft.split("\n").length))}</p>
+                          <p className="text-xs leading-5 text-[var(--dim)]">{t.mfDiffTooBig(fmt(editBase.content.split("\n").length, lang), fmt(draft.split("\n").length, lang))}</p>
                         )}
                       </div>
                       <p className="mt-2 text-xs leading-5 text-[var(--dim)]">{t.mfSaveExplain}</p>
@@ -3814,7 +3814,7 @@ export function App() {
                         <div>
                           <p className="text-sm font-bold leading-6 text-[var(--accent)]">{t.mfSavedTitle}</p>
                           <div className="num mt-1 space-y-0.5 text-xs leading-5 text-[var(--dim)]">
-                            <p>{t.mfSizeChange(editRecord.beforeBytes != null ? fmt(editRecord.beforeBytes) : t.mfUnknown, editRecord.afterBytes != null ? fmt(editRecord.afterBytes) : t.mfUnknown)}</p>
+                            <p>{t.mfSizeChange(editRecord.beforeBytes != null ? fmt(editRecord.beforeBytes, lang) : t.mfUnknown, editRecord.afterBytes != null ? fmt(editRecord.afterBytes, lang) : t.mfUnknown)}</p>
                             <p className="break-all">{t.mfAfterSha(editRecord.afterSha256 ?? t.mfUnknown)}</p>
                             {editRecord.backupPath && <p className="break-all">{t.mfBackupRestore(editRecord.backupPath)}</p>}
                           </div>
@@ -3901,7 +3901,7 @@ export function App() {
                     </div>
                     <p className="num mt-1 break-all text-xs leading-5 text-[var(--text)]">{r.path}</p>
                     <div className="num mt-0.5 space-y-0.5 text-[11px] leading-5 text-[var(--dim)]">
-                      <p>{t.mfRecordSize(r.beforeBytes != null ? fmt(r.beforeBytes) : t.mfUnknown, r.afterBytes != null ? fmt(r.afterBytes) : t.mfUnknown)}</p>
+                      <p>{t.mfRecordSize(r.beforeBytes != null ? fmt(r.beforeBytes, lang) : t.mfUnknown, r.afterBytes != null ? fmt(r.afterBytes, lang) : t.mfUnknown)}</p>
                       {r.backupPath && <p className="break-all">{t.mfBackupPlain(r.backupPath)}</p>}
                     </div>
                     {r.note && <p className="mt-1 text-xs leading-5 text-[var(--dim)]">{r.note}</p>}
@@ -3942,11 +3942,11 @@ export function App() {
           <div className="grid grid-cols-2 gap-2">
             <div className="rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] px-3 py-2">
               <p className="text-xs text-[var(--dim)]">{t.maintCountFixable}</p>
-              <p className="num mt-0.5 text-xl font-bold text-[var(--text)]">{fmt(fixableExcluded.length)} <span className="text-xs font-medium text-[var(--dim)]">{fixableExcluded.length === 1 ? t.unitItemSingular : t.unitItems}</span></p>
+              <p className="num mt-0.5 text-xl font-bold text-[var(--text)]">{fmt(fixableExcluded.length, lang)} <span className="text-xs font-medium text-[var(--dim)]">{fixableExcluded.length === 1 ? t.unitItemSingular : t.unitItems}</span></p>
             </div>
             <div className="rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] px-3 py-2">
               <p className="text-xs text-[var(--dim)]">{t.maintCountDiagnosis}</p>
-              <p className="num mt-0.5 text-xl font-bold text-[var(--text)]">{fmt(diagnosisExcluded.length)} <span className="text-xs font-medium text-[var(--dim)]">{diagnosisExcluded.length === 1 ? t.unitItemSingular : t.unitItems}</span></p>
+              <p className="num mt-0.5 text-xl font-bold text-[var(--text)]">{fmt(diagnosisExcluded.length, lang)} <span className="text-xs font-medium text-[var(--dim)]">{diagnosisExcluded.length === 1 ? t.unitItemSingular : t.unitItems}</span></p>
             </div>
           </div>
           <p className="mt-3 flex items-start gap-1.5 text-sm leading-6 text-[var(--dim)]">
@@ -3985,7 +3985,7 @@ export function App() {
               <div>
                 <div className="mb-2 flex items-baseline justify-between gap-2">
                   <p className="text-sm font-bold text-[var(--text)]">{t.maintFixableCanTitle}</p>
-                  <span className="num shrink-0 text-sm text-[var(--dim)]">{fmt(maintFixableItems.length)}{t.unitItems}</span>
+                  <span className="num shrink-0 text-sm text-[var(--dim)]">{fmt(maintFixableItems.length, lang)}{t.unitItems}</span>
                 </div>
                 {diagnosis?.consumed ? (
                   <p className="text-sm leading-6 text-[var(--dim)]">{t.maintConsumedNote}</p>
@@ -4020,7 +4020,7 @@ export function App() {
               <div>
                 <div className="mb-2 flex items-baseline justify-between gap-2">
                   <p className="text-sm font-bold text-[var(--text)]">{t.maintDiagnosisCanTitle}</p>
-                  <span className="num shrink-0 text-sm text-[var(--dim)]">{fmt(maintOutOfScopeItems.length)}{t.unitItems}</span>
+                  <span className="num shrink-0 text-sm text-[var(--dim)]">{fmt(maintOutOfScopeItems.length, lang)}{t.unitItems}</span>
                 </div>
                 {maintOutOfScopeItems.length === 0 ? (
                   <p className="text-sm text-[var(--dim)]">{t.noneItems}</p>
@@ -4096,12 +4096,12 @@ export function App() {
             <div>
               <p className="text-xs text-[var(--dim)]">{t.kpiResident}</p>
               <p className="num mt-1 text-2xl font-bold text-[var(--text)]">{fmtBytes(residentBytes)}</p>
-              <p className="num mt-0.5 text-xs text-[var(--dim)]">{t.kpiFiles(fmt(p.systemFiles.length))}</p>
+              <p className="num mt-0.5 text-xs text-[var(--dim)]">{t.kpiFiles(fmt(p.systemFiles.length, lang))}</p>
             </div>
             <div>
               <p className="text-xs text-[var(--dim)]">MEMORY.md</p>
               <p className="num mt-1 text-2xl font-bold text-[var(--text)]">{fmtBytes(memBytes)}</p>
-              <p className="num mt-0.5 text-xs text-[var(--dim)]">{t.kpiMemoryItems(fmt(p.memoryEntryTotal), fmt(mem?.lines ?? 0))}</p>
+              <p className="num mt-0.5 text-xs text-[var(--dim)]">{t.kpiMemoryItems(fmt(p.memoryEntryTotal, lang), fmt(mem?.lines ?? 0, lang))}</p>
             </div>
           </div>
           <div className="mt-3 border-t border-[var(--border)] pt-3">
@@ -4122,15 +4122,15 @@ export function App() {
           <div className="mt-3 space-y-1.5 border-t border-[var(--border)] pt-3">
             <div className="flex items-baseline justify-between gap-2">
               <span className="text-sm text-[var(--text)]">{t.kpiRoomsLabel}</span>
-              <span className="num text-sm font-bold text-[var(--text)]">{kpiRooms && kpiMemoryCreated != null ? t.kpiRoomsValue(fmt(kpiMemoryCreated), fmt(kpiRooms.length)) : t.kpiUnknown}</span>
+              <span className="num text-sm font-bold text-[var(--text)]">{kpiRooms && kpiMemoryCreated != null ? t.kpiRoomsValue(fmt(kpiMemoryCreated, lang), fmt(kpiRooms.length, lang)) : t.kpiUnknown}</span>
             </div>
             <div className="flex items-baseline justify-between gap-2">
               <span className="text-sm text-[var(--text)]">{t.kpiCoreLabel}</span>
-              <span className="num text-sm font-bold text-[var(--text)]">{t.kpiCoreValue(fmt(kpiCustomizedCore), fmt(CORE_FILES.length))}</span>
+              <span className="num text-sm font-bold text-[var(--text)]">{t.kpiCoreValue(fmt(kpiCustomizedCore, lang), fmt(CORE_FILES.length, lang))}</span>
             </div>
             <div className="flex items-baseline justify-between gap-2">
               <span className="text-sm text-[var(--text)]">{t.kpiSkillsLabel}</span>
-              <span className="num text-sm font-bold text-[var(--text)]">{t.kpiSkillsValue(fmt(p.customSkills.length))}</span>
+              <span className="num text-sm font-bold text-[var(--text)]">{t.kpiSkillsValue(fmt(p.customSkills.length, lang))}</span>
             </div>
           </div>
         </div>
@@ -4195,7 +4195,7 @@ export function App() {
                         {r.files.length > 0 && (
                           <div className="mt-1.5 space-y-0.5">
                             {r.files.map((f) => (
-                              <p key={f.name} className="num text-xs text-[var(--dim)]">{t.repairFileLine(f.name, fmt(f.beforeBytes), fmt(f.afterBytes), fmtDelta(f.afterBytes - f.beforeBytes, lang))}</p>
+                              <p key={f.name} className="num text-xs text-[var(--dim)]">{t.repairFileLine(f.name, fmt(f.beforeBytes, lang), fmt(f.afterBytes, lang), fmtDelta(f.afterBytes - f.beforeBytes, lang))}</p>
                             ))}
                           </div>
                         )}
@@ -4213,11 +4213,11 @@ export function App() {
                 <div className="grid grid-cols-2 gap-2">
                   <div className="rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] px-3 py-2">
                     <p className="text-xs text-[var(--dim)]">{t.countFixable}</p>
-                    <p className="num mt-0.5 text-xl font-bold text-[var(--text)]">{fmt(diagFixableCount)} <span className="text-xs font-medium text-[var(--dim)]">{diagFixableCount === 1 ? t.unitItemSingular : t.unitItems}</span></p>
+                    <p className="num mt-0.5 text-xl font-bold text-[var(--text)]">{fmt(diagFixableCount, lang)} <span className="text-xs font-medium text-[var(--dim)]">{diagFixableCount === 1 ? t.unitItemSingular : t.unitItems}</span></p>
                   </div>
                   <div className="rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] px-3 py-2">
                     <p className="text-xs text-[var(--dim)]">{t.countOutOfScope}</p>
-                    <p className="num mt-0.5 text-xl font-bold text-[var(--text)]">{fmt(diagOutOfScopeCount)} <span className="text-xs font-medium text-[var(--dim)]">{diagOutOfScopeCount === 1 ? t.unitItemSingular : t.unitItems}</span></p>
+                    <p className="num mt-0.5 text-xl font-bold text-[var(--text)]">{fmt(diagOutOfScopeCount, lang)} <span className="text-xs font-medium text-[var(--dim)]">{diagOutOfScopeCount === 1 ? t.unitItemSingular : t.unitItems}</span></p>
                   </div>
                 </div>
               )}
@@ -4239,7 +4239,7 @@ export function App() {
                   <button type="button" aria-label={t.viewListAria} aria-pressed={!deckActive} onClick={() => setDiagView("list")} className={`px-3 py-1.5 text-xs font-bold ${!deckActive ? "bg-[var(--accent)] text-[#06251f]" : "text-[var(--dim)]"}`}>{t.viewList}</button>
                   <button type="button" aria-label={t.viewDeckAria} aria-pressed={deckActive} onClick={() => setDiagView("deck")} className={`px-3 py-1.5 text-xs font-bold ${deckActive ? "bg-[var(--accent)] text-[#06251f]" : "text-[var(--dim)]"}`}>{t.viewDeck}</button>
                 </div>
-                <span className="text-xs text-[var(--dim)]">{t.pendingCount(fmt(deckRemaining.length))}</span>
+                <span className="text-xs text-[var(--dim)]">{t.pendingCount(fmt(deckRemaining.length, lang))}</span>
               </div>
               {deckActive ? (
                 <div className="space-y-3">
@@ -4412,7 +4412,7 @@ export function App() {
             <button type="button" aria-label={t.maintenanceEntryAria} onClick={openMaintenance} className="flex w-full items-center gap-3 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] px-4 py-3 text-left">
               <Settings className="h-5 w-5 shrink-0 text-[var(--dim)]" aria-hidden="true" />
               <span className="text-sm font-bold text-[var(--text)]">{t.maintenanceEntry}</span>
-              <span className="num ml-auto shrink-0 text-sm text-[var(--dim)]">{fmt(excludedItems.length)}{excludedItems.length === 1 ? t.unitItemSingular : t.unitItems}</span>
+              <span className="num ml-auto shrink-0 text-sm text-[var(--dim)]">{fmt(excludedItems.length, lang)}{excludedItems.length === 1 ? t.unitItemSingular : t.unitItems}</span>
               <ChevronRight className="h-5 w-5 shrink-0 text-[var(--dim)]" aria-hidden="true" />
             </button>
           </div>
@@ -4438,7 +4438,7 @@ export function App() {
             ) : (
               <p className="text-sm leading-6 text-[var(--dim)]">{t.chartEmpty(chartData.length)}</p>
             )}
-            <h3 className="mt-4 text-sm font-bold text-[var(--text)]">{t.historyTitle(fmt(data.history.length), historyExpanded || historyNewest.length <= 3 ? t.historyStateAll : t.historyStateRecent)}</h3>
+            <h3 className="mt-4 text-sm font-bold text-[var(--text)]">{t.historyTitle(fmt(data.history.length, lang), historyExpanded || historyNewest.length <= 3 ? t.historyStateAll : t.historyStateRecent)}</h3>
             <details className="group mt-1">
               <summary className="flex cursor-pointer list-none items-center gap-1 text-sm text-[var(--dim)] [&::-webkit-details-marker]:hidden" aria-label={t.historyAboutAria}><ChevronRight className="h-4 w-4 shrink-0 transition-transform duration-200 group-open:rotate-90" aria-hidden="true" />{t.historyAboutSummary}</summary>
               <p className="mt-1.5 pl-5 text-xs leading-5 text-[var(--dim)]">{t.historyNote}</p>
@@ -4447,16 +4447,16 @@ export function App() {
               <div className="grid grid-cols-3 gap-x-3 border-b border-[var(--border)] px-3 py-2 text-[11px] text-[var(--dim)]"><span>{t.historyColTime}</span><span className="text-right">{t.historyColResident}</span><span className="text-right">{t.historyColMemory}</span></div>
               {(historyExpanded ? historyNewest : historyNewest.slice(0, 3)).map((h) => (
                 <div key={h.measuredAt} className="grid grid-cols-3 gap-x-3 border-b border-[var(--border)] px-3 py-2 last:border-b-0">
-                  <span className="num text-xs text-[var(--text)]">{fmtDateTime(h.measuredAt, lang, tz)}{h.autoFixRan && <span className="mt-0.5 block text-[10px] font-bold text-[var(--accent)]">{t.historyAutoFix(fmt(h.fixedCount))}</span>}</span>
-                  <span className="num text-right text-xs text-[var(--dim)]">{fmt(h.residentBytes)} B</span>
-                  <span className="num text-right text-xs text-[var(--dim)]">{fmt(h.memoryBytes)} B</span>
+                  <span className="num text-xs text-[var(--text)]">{fmtDateTime(h.measuredAt, lang, tz)}{h.autoFixRan && <span className="mt-0.5 block text-[10px] font-bold text-[var(--accent)]">{t.historyAutoFix(fmt(h.fixedCount, lang))}</span>}</span>
+                  <span className="num text-right text-xs text-[var(--dim)]">{fmt(h.residentBytes, lang)} B</span>
+                  <span className="num text-right text-xs text-[var(--dim)]">{fmt(h.memoryBytes, lang)} B</span>
                 </div>
               ))}
               {historyNewest.length === 0 && <p className="px-3 py-2 text-xs text-[var(--dim)]">{t.historyNone}</p>}
             </div>
             {historyNewest.length > 3 && (
               <button type="button" aria-label={historyExpanded ? t.historyCloseAria : t.historyShowAllAria(historyNewest.length)} onClick={() => setHistoryExpanded((v) => !v)} className="mt-2 text-xs text-[var(--dim)] underline underline-offset-2">
-                {historyExpanded ? t.historyClose : t.historyShowAll(fmt(historyNewest.length))}
+                {historyExpanded ? t.historyClose : t.historyShowAll(fmt(historyNewest.length, lang))}
               </button>
             )}
           </div>
@@ -4465,9 +4465,9 @@ export function App() {
         <details className="mt-6 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] px-4 py-3">
           <summary className="cursor-pointer text-sm font-medium text-[var(--dim)]" aria-label={t.detailsSummaryAria}>{t.detailsSummary}</summary>
           <div className="mt-4 space-y-3 pb-2">
-            <InventorySection title={t.invSystemFiles} summary={t.invSystemSummary(fmt(p.systemFiles.length))} lang={lang}>
+            <InventorySection title={t.invSystemFiles} summary={t.invSystemSummary(fmt(p.systemFiles.length, lang))} lang={lang}>
               <FileTable files={sortedFiles} lang={lang} tz={tz} />
-              <p className="mt-2 text-xs leading-5 text-[var(--dim)]">{t.invMemoryTotal(fmt(p.memoryTotalFiles), fmtBytes(p.memoryTotalBytes), fmt(p.peopleCount), fmt(p.groupsCount))}</p>
+              <p className="mt-2 text-xs leading-5 text-[var(--dim)]">{t.invMemoryTotal(fmt(p.memoryTotalFiles, lang), fmtBytes(p.memoryTotalBytes), fmt(p.peopleCount, lang), fmt(p.groupsCount, lang))}</p>
               <div className="mt-3 space-y-2">
                 {signals.map((s) => (
                   <div key={s.key} className="rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5">
@@ -4489,7 +4489,7 @@ export function App() {
               </div>
               {!p.checklist && <p className="mt-2 text-xs leading-5 text-[var(--dim)]">{t.templateNote}</p>}
             </InventorySection>
-            <InventorySection title={t.invDisk} summary={p.disk ? t.invDiskSummary(fmt(diskCategoryCount)) : undefined} lang={lang}>
+            <InventorySection title={t.invDisk} summary={p.disk ? t.invDiskSummary(fmt(diskCategoryCount, lang)) : undefined} lang={lang}>
               {p.disk && <p className="mb-3 text-xs leading-5 text-[var(--dim)]">{t.diskNote}</p>}
               {!p.disk ? (
                 <p className="text-sm text-[var(--dim)]">{t.diskNext}</p>
@@ -4497,28 +4497,28 @@ export function App() {
                 <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                   <div className="rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] p-4">
                     <p className="text-sm font-bold text-[var(--text)]">{t.diskDownloads}</p>
-                    <p className="num mt-3 text-3xl font-bold text-[var(--text)]">{fmt(p.disk.downloadsCount)} <span className="text-base font-medium text-[var(--dim)]">{t.unitItems}</span></p>
-                    <p className="num mt-1 text-sm text-[var(--text)]">{fmtBytes(p.disk.downloadsBytes)} <span className="text-xs text-[var(--dim)]">{lang === "en" ? "(" : "（"}{fmt(p.disk.downloadsBytes)} B{lang === "en" ? ")" : "）"}</span></p>
+                    <p className="num mt-3 text-3xl font-bold text-[var(--text)]">{fmt(p.disk.downloadsCount, lang)} <span className="text-base font-medium text-[var(--dim)]">{t.unitItems}</span></p>
+                    <p className="num mt-1 text-sm text-[var(--text)]">{fmtBytes(p.disk.downloadsBytes)} <span className="text-xs text-[var(--dim)]">{lang === "en" ? "(" : "（"}{fmt(p.disk.downloadsBytes, lang)} B{lang === "en" ? ")" : "）"}</span></p>
                     <p className="mt-3 text-xs leading-5 text-[var(--dim)]">{t.diskDownloadsDesc}</p>
                     <div className="mt-2 space-y-0.5">
                       <p className="num text-xs leading-5 text-[var(--dim)]">{t.diskLocation("workspace/browser_downloads")}</p>
-                      <p className="num text-xs leading-5 text-[var(--dim)]">{t.diskState(p.disk.downloadsFolderExists ? t.diskStateValue(fmt(p.disk.downloadsCount), fmtBytes(p.disk.downloadsBytes)) : t.diskNoFolder)}</p>
+                      <p className="num text-xs leading-5 text-[var(--dim)]">{t.diskState(p.disk.downloadsFolderExists ? t.diskStateValue(fmt(p.disk.downloadsCount, lang), fmtBytes(p.disk.downloadsBytes)) : t.diskNoFolder)}</p>
                     </div>
                   </div>
                   <div className="rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] p-4">
                     <p className="text-sm font-bold text-[var(--text)]">{t.diskAttachments}</p>
-                    <p className="num mt-3 text-3xl font-bold text-[var(--text)]">{fmt(p.disk.attachmentsCount)} <span className="text-base font-medium text-[var(--dim)]">{t.unitItems}</span></p>
-                    <p className="num mt-1 text-sm text-[var(--text)]">{fmtBytes(p.disk.attachmentsBytes)} <span className="text-xs text-[var(--dim)]">{lang === "en" ? "(" : "（"}{fmt(p.disk.attachmentsBytes)} B{lang === "en" ? ")" : "）"}</span></p>
+                    <p className="num mt-3 text-3xl font-bold text-[var(--text)]">{fmt(p.disk.attachmentsCount, lang)} <span className="text-base font-medium text-[var(--dim)]">{t.unitItems}</span></p>
+                    <p className="num mt-1 text-sm text-[var(--text)]">{fmtBytes(p.disk.attachmentsBytes)} <span className="text-xs text-[var(--dim)]">{lang === "en" ? "(" : "（"}{fmt(p.disk.attachmentsBytes, lang)} B{lang === "en" ? ")" : "）"}</span></p>
                     <div className="mt-3 overflow-hidden rounded-lg border border-[var(--border)]">
                       <div className="grid grid-cols-[1fr_auto_auto] gap-x-3 border-b border-[var(--border)] px-3 py-2 text-[11px] text-[var(--dim)]"><span>{t.diskColLocation}</span><span className="text-right">{t.diskColCount}</span><span className="text-right">{t.diskColSize}</span></div>
                       <div className="grid grid-cols-[1fr_auto_auto] items-baseline gap-x-3 border-b border-[var(--border)] px-3 py-2">
                         <span className="text-xs text-[var(--text)]">{t.diskMediaLibrary}<span className="num mt-0.5 block break-all text-[11px] text-[var(--dim)]">workspace/user/media_library</span></span>
-                        <span className="num text-right text-xs text-[var(--text)]">{fmt(p.disk.attachmentsMediaLibraryCount)} {t.unitItems}</span>
+                        <span className="num text-right text-xs text-[var(--text)]">{fmt(p.disk.attachmentsMediaLibraryCount, lang)} {t.unitItems}</span>
                         <span className="num text-right text-xs text-[var(--text)]">{fmtBytes(p.disk.attachmentsMediaLibraryBytes)}</span>
                       </div>
                       <div className="grid grid-cols-[1fr_auto_auto] items-baseline gap-x-3 px-3 py-2">
                         <span className="text-xs text-[var(--text)]">{t.diskUserFiles}<span className="num mt-0.5 block break-all text-[11px] text-[var(--dim)]">workspace/user/files</span></span>
-                        <span className="num text-right text-xs text-[var(--text)]">{fmt(p.disk.attachmentsUserFilesCount)} {t.unitItems}</span>
+                        <span className="num text-right text-xs text-[var(--text)]">{fmt(p.disk.attachmentsUserFilesCount, lang)} {t.unitItems}</span>
                         <span className="num text-right text-xs text-[var(--text)]">{fmtBytes(p.disk.attachmentsUserFilesBytes)}</span>
                       </div>
                     </div>
@@ -4528,18 +4528,18 @@ export function App() {
                     <p className="text-sm font-bold text-[var(--text)]">{t.diskBackups}</p>
                     {p.disk.backupsCount != null && p.disk.backupsBytes != null ? (
                       <>
-                        <p className="num mt-3 text-3xl font-bold text-[var(--text)]">{fmt(p.disk.backupsCount)} <span className="text-base font-medium text-[var(--dim)]">{t.unitItems}</span></p>
-                        <p className="num mt-1 text-sm text-[var(--text)]">{fmtBytes(p.disk.backupsBytes)} <span className="text-xs text-[var(--dim)]">{lang === "en" ? "(" : "（"}{fmt(p.disk.backupsBytes)} B{lang === "en" ? ")" : "）"}</span></p>
+                        <p className="num mt-3 text-3xl font-bold text-[var(--text)]">{fmt(p.disk.backupsCount, lang)} <span className="text-base font-medium text-[var(--dim)]">{t.unitItems}</span></p>
+                        <p className="num mt-1 text-sm text-[var(--text)]">{fmtBytes(p.disk.backupsBytes)} <span className="text-xs text-[var(--dim)]">{lang === "en" ? "(" : "（"}{fmt(p.disk.backupsBytes, lang)} B{lang === "en" ? ")" : "）"}</span></p>
                         <div className="mt-3 overflow-hidden rounded-lg border border-[var(--border)]">
                           <div className="grid grid-cols-[1fr_auto_auto] gap-x-3 border-b border-[var(--border)] px-3 py-2 text-[11px] text-[var(--dim)]"><span>{t.diskColLocation}</span><span className="text-right">{t.diskColCount}</span><span className="text-right">{t.diskColSize}</span></div>
                           <div className="grid grid-cols-[1fr_auto_auto] items-baseline gap-x-3 border-b border-[var(--border)] px-3 py-2">
                             <span className="text-xs text-[var(--text)]">{t.diskBackupsFolder}<span className="num mt-0.5 block break-all text-[11px] text-[var(--dim)]">workspace/backups</span></span>
-                            <span className="num text-right text-xs text-[var(--text)]">{fmt(p.disk.backupsWorkspaceCount ?? 0)} {t.unitItems}</span>
+                            <span className="num text-right text-xs text-[var(--text)]">{fmt(p.disk.backupsWorkspaceCount ?? 0, lang)} {t.unitItems}</span>
                             <span className="num text-right text-xs text-[var(--text)]">{fmtBytes(p.disk.backupsWorkspaceBytes ?? 0)}</span>
                           </div>
                           <div className="grid grid-cols-[1fr_auto_auto] items-baseline gap-x-3 px-3 py-2">
                             <span className="text-xs text-[var(--text)]">{t.diskBackupsScattered}<span className="mt-0.5 block text-[11px] text-[var(--dim)]">{t.diskBackupsScatteredNote}</span></span>
-                            <span className="num text-right text-xs text-[var(--text)]">{fmt(p.disk.backupsScatteredCount ?? 0)} {t.unitItems}</span>
+                            <span className="num text-right text-xs text-[var(--text)]">{fmt(p.disk.backupsScatteredCount ?? 0, lang)} {t.unitItems}</span>
                             <span className="num text-right text-xs text-[var(--text)]">{fmtBytes(p.disk.backupsScatteredBytes ?? 0)}</span>
                           </div>
                         </div>
@@ -4552,31 +4552,31 @@ export function App() {
                 </div>
               )}
             </InventorySection>
-            <InventorySection title={t.invMemoryBreakdown} summary={t.invMemorySummary(fmt(p.memoryEntryTotal))} lang={lang}>
+            <InventorySection title={t.invMemoryBreakdown} summary={t.invMemorySummary(fmt(p.memoryEntryTotal, lang))} lang={lang}>
               <div className="space-y-2 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] p-4">
-                {p.memorySections.map((s) => (<div key={s.name} className="flex items-baseline justify-between"><span className="text-sm text-[var(--text)]">{s.name}</span><span className="num text-sm text-[var(--dim)]">{fmt(s.entries)} {t.unitItems}</span></div>))}
-                <div className="flex items-baseline justify-between border-t border-[var(--border)] pt-2"><span className="text-sm font-bold text-[var(--text)]">{t.totalLabel}</span><span className="num text-sm font-bold text-[var(--text)]">{fmt(p.memoryEntryTotal)} {t.unitItems}</span></div>
+                {p.memorySections.map((s) => (<div key={s.name} className="flex items-baseline justify-between"><span className="text-sm text-[var(--text)]">{s.name}</span><span className="num text-sm text-[var(--dim)]">{fmt(s.entries, lang)} {t.unitItems}</span></div>))}
+                <div className="flex items-baseline justify-between border-t border-[var(--border)] pt-2"><span className="text-sm font-bold text-[var(--text)]">{t.totalLabel}</span><span className="num text-sm font-bold text-[var(--text)]">{fmt(p.memoryEntryTotal, lang)} {t.unitItems}</span></div>
               </div>
             </InventorySection>
             <InventorySection title={t.invDailyBank} lang={lang}>
               <p className="text-xs leading-5 text-[var(--dim)]">{t.dailyBankNote}</p>
               <p className="mt-3 text-sm font-bold text-[var(--text)]">{t.dailyLogsTitle}</p>
               <div className="mt-1.5 space-y-1">
-                {p.dailyLogs.slice(0, 5).map((l) => (<div key={l.date} className="flex items-baseline justify-between gap-3"><span className="num text-xs text-[var(--dim)]">memory/{l.date}.md</span><span className="num text-xs text-[var(--dim)]">{t.unitCharsSuffix(fmt(l.chars))}</span></div>))}
+                {p.dailyLogs.slice(0, 5).map((l) => (<div key={l.date} className="flex items-baseline justify-between gap-3"><span className="num text-xs text-[var(--dim)]">memory/{l.date}.md</span><span className="num text-xs text-[var(--dim)]">{t.unitCharsSuffix(fmt(l.chars, lang))}</span></div>))}
                 {p.dailyLogs.length === 0 && <p className="text-xs text-[var(--dim)]">{t.dailyLogsNone}</p>}
               </div>
               <p className="mt-3 text-sm font-bold text-[var(--text)]">{t.bankTitle}</p>
               <div className="mt-1.5 space-y-1">
-                {p.bankFiles.map((b) => (<div key={b.name} className="flex items-baseline justify-between gap-3"><span className="num text-xs text-[var(--dim)]">bank/{b.name}</span><span className="num text-xs text-[var(--dim)]">{t.unitCharsSuffix(fmt(b.chars))}</span></div>))}
+                {p.bankFiles.map((b) => (<div key={b.name} className="flex items-baseline justify-between gap-3"><span className="num text-xs text-[var(--dim)]">bank/{b.name}</span><span className="num text-xs text-[var(--dim)]">{t.unitCharsSuffix(fmt(b.chars, lang))}</span></div>))}
                 {p.bankFiles.length === 0 && <p className="text-xs text-[var(--dim)]">{t.bankNone}</p>}
               </div>
             </InventorySection>
-            <InventorySection title={t.invSideChat} summary={scChecked ? t.sideChatSummary(fmt(scMemories.length)) : undefined} lang={lang}>
+            <InventorySection title={t.invSideChat} summary={scChecked ? t.sideChatSummary(fmt(scMemories.length, lang)) : undefined} lang={lang}>
               {!scChecked ? (
                 <p className="text-sm text-[var(--dim)]">{t.sideChatUnknown}</p>
               ) : (
                 <>
-                  <p className="num text-sm font-bold text-[var(--text)]">{t.sideChatCreated(fmt(scCreatedCount), fmt(scTotalRooms))}</p>
+                  <p className="num text-sm font-bold text-[var(--text)]">{t.sideChatCreated(fmt(scCreatedCount, lang), fmt(scTotalRooms, lang))}</p>
                   <div className="mt-3 grid grid-cols-2 gap-3">
                     <div>
                       <p className="text-xs text-[var(--dim)]">{t.sideChatTotalSize}</p>
@@ -4595,7 +4595,7 @@ export function App() {
                           <p className="text-sm font-bold text-[var(--text)]">{m.name}{m.orphan === true && <span className="ml-1 text-xs font-medium text-[var(--amber)]">{t.sideChatOrphanSuffix}</span>}</p>
                           <div className="mt-1 flex items-baseline justify-between gap-3">
                             <span className="num text-xs text-[var(--dim)]">{t.sideChatSizeLabel(fmtBytes(m.bytes))}</span>
-                            <span className="num shrink-0 text-xs text-[var(--dim)]">{t.sideChatChars(fmt(m.chars))}</span>
+                            <span className="num shrink-0 text-xs text-[var(--dim)]">{t.sideChatChars(fmt(m.chars, lang))}</span>
                           </div>
                         </div>
                       ))}
@@ -4609,7 +4609,7 @@ export function App() {
                 </>
               )}
             </InventorySection>
-            <InventorySection title={t.invChatLog} summary={chatLog?.status === "ok" ? t.sideChatSummary(fmt(chatLogActive.length)) : undefined} lang={lang}>
+            <InventorySection title={t.invChatLog} summary={chatLog?.status === "ok" ? t.sideChatSummary(fmt(chatLogActive.length, lang)) : undefined} lang={lang}>
               {!chatLog ? (
                 <p className="text-sm text-[var(--dim)]">{t.chatLogNext}</p>
               ) : chatLog.status === "failed" ? (
@@ -4627,7 +4627,7 @@ export function App() {
                   )}
                   {chatLogArchived.length > 0 && (
                     <details className="mt-3">
-                      <summary className="cursor-pointer text-xs font-bold text-[var(--dim)]" aria-label={t.chatLogArchivedAria(chatLogArchived.length)}>{t.chatLogArchived(fmt(chatLogArchived.length))}</summary>
+                      <summary className="cursor-pointer text-xs font-bold text-[var(--dim)]" aria-label={t.chatLogArchivedAria(chatLogArchived.length)}>{t.chatLogArchived(fmt(chatLogArchived.length, lang))}</summary>
                       <div className="mt-2 space-y-2">
                         {[...chatLogArchived].sort((a, b) => b.itemCount - a.itemCount).map((c) => chatLogRow(c, chatLogArchivedMax))}
                       </div>
@@ -4636,11 +4636,11 @@ export function App() {
                 </>
               )}
             </InventorySection>
-            <InventorySection title={t.invSpaces} summary={t.sideChatSummary(fmt(p.spaces.length))} lang={lang}>
+            <InventorySection title={t.invSpaces} summary={t.sideChatSummary(fmt(p.spaces.length, lang))} lang={lang}>
               <div className="space-y-2">{p.spaces.map((s) => { const isSelf = s.slug === "sisutemuzhen-duan"; const displayName = isSelf ? t.selfSpaceName : s.name; const displayNote = isSelf && (s.note === "このダッシュボード" || s.note === "このページです" || s.note === "現在のスペース" || s.note === "Current space") ? t.selfSpaceNote : s.note; return (<div key={s.slug} className="rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5"><p className="text-sm font-bold text-[var(--text)]">{displayName}</p><p className="num mt-0.5 text-[11px] text-[var(--dim)]">{s.slug}</p>{displayNote && <p className="mt-1 text-xs leading-5 text-[var(--dim)]">{displayNote}</p>}</div>); })}</div>
             </InventorySection>
-            <InventorySection title={t.invSkills} summary={t.sideChatSummary(fmt(p.customSkills.length))} lang={lang}>
-              {p.customSkills.length === 0 ? (<p className="text-sm text-[var(--dim)]">{t.skillsNone(fmt(p.systemSkillsCount))}</p>) : (<div className="space-y-2">{p.customSkills.map((s) => (<div key={s.name} className="rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5"><p className="num text-sm font-bold text-[var(--text)]">{s.name}</p>{s.description && <p className="mt-1 text-xs leading-5 text-[var(--dim)]">{s.description}</p>}</div>))}<p className="text-xs text-[var(--dim)]">{t.skillsSystemNote(fmt(p.systemSkillsCount))}</p></div>)}
+            <InventorySection title={t.invSkills} summary={t.sideChatSummary(fmt(p.customSkills.length, lang))} lang={lang}>
+              {p.customSkills.length === 0 ? (<p className="text-sm text-[var(--dim)]">{t.skillsNone(fmt(p.systemSkillsCount, lang))}</p>) : (<div className="space-y-2">{p.customSkills.map((s) => (<div key={s.name} className="rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5"><p className="num text-sm font-bold text-[var(--text)]">{s.name}</p>{s.description && <p className="mt-1 text-xs leading-5 text-[var(--dim)]">{s.description}</p>}</div>))}<p className="text-xs text-[var(--dim)]">{t.skillsSystemNote(fmt(p.systemSkillsCount, lang))}</p></div>)}
             </InventorySection>
             <InventorySection title={t.invCron} lang={lang}>
               <div>
@@ -4654,14 +4654,14 @@ export function App() {
               </div>
               {p.cronSystem.length > 0 && <SystemCronFold items={p.cronSystem} lang={lang} />}
             </InventorySection>
-            <InventorySection title={t.invProjects} summary={t.sideChatSummary(fmt(p.projects.length))} lang={lang}>
+            <InventorySection title={t.invProjects} summary={t.sideChatSummary(fmt(p.projects.length, lang))} lang={lang}>
               <div className="space-y-2">{p.projects.map((pr) => (<ProjectItem key={pr.slug} project={pr} lang={lang} />))}{p.projects.length === 0 && <p className="text-sm text-[var(--dim)]">{t.projectsNone}</p>}</div>
             </InventorySection>
             <InventorySection title={t.invServices} lang={lang}>
               <p className="text-xs leading-5 text-[var(--dim)]">{t.servicesNote}</p>
               <div className="mt-2 space-y-2">{p.services.map((s) => (<div key={s.name} className="rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5"><p className="text-sm font-bold text-[var(--text)]">{s.name}</p><p className="mt-0.5 text-xs leading-5 text-[var(--dim)]">{s.note}</p></div>))}{p.services.length === 0 && <p className="text-sm text-[var(--dim)]">{t.servicesNone}</p>}</div>
             </InventorySection>
-            <InventorySection title={t.invPending} summary={t.sideChatSummary(fmt(pendingChecks.length))} lang={lang}>
+            <InventorySection title={t.invPending} summary={t.sideChatSummary(fmt(pendingChecks.length, lang))} lang={lang}>
               <p className="text-xs leading-5 text-[var(--dim)]">{t.pendingIntro}</p>
               {pendingChecks.length === 0 ? (
                 <p className="mt-2 text-sm text-[var(--dim)]">{t.pendingNone}</p>
@@ -4709,7 +4709,7 @@ export function App() {
           <button type="button" aria-label={t.memoryFilesEntryAria} disabled={entryDisabled} onClick={openMemoryFiles} className="flex w-full items-center gap-3 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] px-4 py-3 text-left disabled:opacity-40">
             <Settings className="h-5 w-5 shrink-0 text-[var(--dim)]" aria-hidden="true" />
             <span className="text-sm font-bold text-[var(--text)]">{t.memoryFilesEntry}</span>
-            <span className="num ml-auto shrink-0 text-sm text-[var(--dim)]">{fmt(memoryFilesList.length)}{memoryFilesList.length === 1 ? t.unitItemSingular : t.unitItems}</span>
+            <span className="num ml-auto shrink-0 text-sm text-[var(--dim)]">{fmt(memoryFilesList.length, lang)}{memoryFilesList.length === 1 ? t.unitItemSingular : t.unitItems}</span>
             <ChevronRight className="h-5 w-5 shrink-0 text-[var(--dim)]" aria-hidden="true" />
           </button>
           <p className="mt-2 text-xs leading-5 text-[var(--dim)]">{t.mfEntryNote}</p>
